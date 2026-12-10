@@ -6,17 +6,35 @@ import copy
 import os
 from time import sleep
 #==============================================================================================================================================================
-def move(board:list,start:tuple,target:tuple):
-        y1,x1=start
-        y2,x2=target
+def move(board: list, start: tuple, target: tuple):
+    y1, x1 = start
+    y2, x2 = target
 
-        board[y2][x2] = board[y1][x1]
-        board[y1][x1] = None
+    moving_piece = board[y1][x1]
+    board[y2][x2] = moving_piece
+    board[y1][x1] = None
 
-        board[y2][x2].y_pos,board[y2][x2].x_pos = y2,x2
+    moving_piece.y_pos, moving_piece.x_pos = y2, x2
 
-        if isinstance(board[y2][x2],Pawn):
-            board[y2][x2].has_moved = True
+    if isinstance(moving_piece, (Pawn, King, Rook)):
+        moving_piece.has_moved = True
+
+    if isinstance(moving_piece, King) and abs(x2 - x1) == 2:
+        if x2 == 6:  # Kingside
+            rook_start = (y2, 7)
+            rook_target = (y2, 5)
+        elif x2 == 2:  # Queenside
+            rook_start = (y2, 0)
+            rook_target = (y2, 3)
+        else:
+            return
+
+        rook = board[rook_start[0]][rook_start[1]]
+        board[rook_target[0]][rook_target[1]] = rook
+        board[rook_start[0]][rook_start[1]] = None
+        if rook is not None:
+            rook.y_pos, rook.x_pos = rook_target
+            rook.has_moved = True
 
 #==============================================================================================================================================================
 
@@ -227,6 +245,7 @@ class King(Piece):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♚" if self.color == "white" else "♔"
         self.has_moved = False
+        
 
     def get_legal_moves(self):
         self.legal_moves = []
@@ -241,6 +260,34 @@ class King(Piece):
                 continue
 
             self.legal_moves.append((self.y_pos+y_change,self.x_pos+x_change))
+
+        if not self.has_moved:
+            home_y = 0 if self.color == "white" else 7
+            board = self.belonging_board.board
+
+            # Kingside: king (home_y, 4) -> (home_y, 6), rook (home_y, 7) -> (home_y, 5)
+            kingside_rook = board[home_y][7]
+            if (
+                isinstance(kingside_rook, Rook)
+                and kingside_rook.color == self.color
+                and not kingside_rook.has_moved
+                and board[home_y][5] is None
+                and board[home_y][6] is None
+            ):
+                self.legal_moves.append((home_y, 6))
+
+            # Queenside: king (home_y, 4) -> (home_y, 2), rook (home_y, 0) -> (home_y, 3)
+            queenside_rook = board[home_y][0]
+            if (
+                isinstance(queenside_rook, Rook)
+                and queenside_rook.color == self.color
+                and not queenside_rook.has_moved
+                and board[home_y][1] is None
+                and board[home_y][2] is None
+                and board[home_y][3] is None
+            ):
+                self.legal_moves.append((home_y, 2))
+
 
 #==============================================================================================================================================================
 
@@ -417,6 +464,20 @@ class Game:
                         return "no stalemate"
 
             return "stalemate"
+
+    def check_for_promation(self):
+        whites_back_rank = self.board[0]
+        blacks_back_rank = self.board[-1]
+        for square in whites_back_rank:
+            if isinstance(square,Pawn) and square.color == "black":
+                future_queen_position = (square.y_pos,square.x_pos)
+                self.board[future_queen_position[0]][future_queen_position[1]] = Queen(y_pos=future_queen_position[0],x_pos=future_queen_position[1],color="black",belonging_board=self)
+
+        for square in blacks_back_rank:
+            if isinstance(square,Pawn) and square.color == "white":
+                future_queen_position = (square.y_pos,square.x_pos)
+                self.board[future_queen_position[0]][future_queen_position[1]] = Queen(y_pos=future_queen_position[0],x_pos=future_queen_position[1],color="white",belonging_board=self)
+
       
     def Main(self):
         self.set_default_board()
@@ -499,6 +560,7 @@ class Game:
             
             move(board=self.board, start=start, target=target)
             self.turn = "black" if self.turn == "white" else "white"
+            self.check_for_promation()
 
         
 #==============================================================================================================================================================
