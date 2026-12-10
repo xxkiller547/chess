@@ -1,11 +1,11 @@
 #the cords format that this code will follow is (y,x) instead of (x,y) to make working with lists simple
 #==============================================================================================================================================================
+from __future__ import annotations
 from typing import TypeAlias
 import copy
 import os
 import subprocess
 from time import sleep
-from __future__ import annotations
 #==============================================================================================================================================================
 def move(board:list,start:tuple,target:tuple):
         y1,x1=start
