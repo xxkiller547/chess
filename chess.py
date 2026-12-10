@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import TypeAlias
 import copy
 import os
-import subprocess
 from time import sleep
 #==============================================================================================================================================================
 def move(board:list,start:tuple,target:tuple):
@@ -269,7 +268,7 @@ class Game:
             print(f" {column_index} ",end="")
 
     def clear_screen(self):
-        subprocess.run('cls' if os.name == 'nt' else 'clear')
+        os.system('cls' if os.name == 'nt' else 'clear')
 
     def translate_move(self,move):
         columns = "abcdefgh"
