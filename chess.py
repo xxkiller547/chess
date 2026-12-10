@@ -1,9 +1,28 @@
 #the cords format that this code will follow is (y,x) instead of (x,y) to make working with lists simple
 #==============================================================================================================================================================
 from typing import TypeAlias
+import copy
+import os
+import subprocess
+from time import sleep
+from __future__ import annotations
 #==============================================================================================================================================================
+def move(board:list,start:tuple,target:tuple):
+        y1,x1=start
+        y2,x2=target
+
+        board[y2][x2] = board[y1][x1]
+        board[y1][x1] = None
+
+        board[y2][x2].y_pos,board[y2][x2].x_pos = y2,x2
+
+        if isinstance(board[y2][x2],Pawn):
+            board[y2][x2].has_moved = True
+
+#==============================================================================================================================================================
+
 class Piece:
-    def __init__(self,y_pos:int,x_pos:int,color,belonging_board:Game):
+    def __init__(self,y_pos:int,x_pos:int,color,belonging_board:Game ):
         self.y_pos = y_pos
         self.x_pos = x_pos
         self.color = color
@@ -12,6 +31,18 @@ class Piece:
         self.symbol = "P"
 
     def validate_square(self,square:tuple):
+        white_army = []
+        black_army = []
+        # we construct both army lists
+        for row in self.belonging_board.board:
+            for piece in row:
+                if piece is None:
+                    continue
+                if piece.color == "white":
+                    white_army.append(piece)
+                else:
+                    black_army.append(piece)
+
         target_y,target_x = square[0],square[1]
 
         #first: check if square is out of bound
@@ -20,42 +51,91 @@ class Piece:
         
         #second: check if square is occupied by another piece
         if self.color == "white":
-            for piece in self.belonging_board.white_army:
+            for piece in white_army:
                 if piece.y_pos == target_y and piece.x_pos == target_x:
                     return "square occupied by a friendly piece"
 
-            for piece in self.belonging_board.black_army:
+            for piece in black_army:
                 if piece.y_pos == target_y and piece.x_pos == target_x:
                     return "square occupied by an enemy piece"
         elif self.color == "black":
-            for piece in self.belonging_board.black_army:
+            for piece in black_army:
                 if piece.y_pos == target_y and piece.x_pos == target_x:
                     return "square occupied by a friendly piece"
 
-            for piece in self.belonging_board.white_army:
+            for piece in white_army:
                 if piece.y_pos == target_y and piece.x_pos == target_x:
                     return "square occupied by an enemy piece"
         return "Empty square"
 
 
-    def move(self,square:tuple):
-        self.belonging_board.board[self.y_pos][self.x_pos] = None
-        self.belonging_board.board[square[0]][square[1]] = self.symbol
-        self.y_pos = square[0]
-        self.x_pos = square[1]
-
 class Pawn(Piece):
     def __init__(self, y_pos:int, x_pos:int, color:str, belonging_board:Game):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♟" if self.color == "white" else "♙"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
+        self.has_moved = False
+        self.normal_moves = []
 
+    def get_legal_moves(self):
+        self.legal_moves = []
+        if self.color == "white":
+            # detecting captures
+            directions = [(1,1),(1,-1)]
+            for direction in directions:
+                y_change = direction[0]
+                x_change = direction[1]
+                validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+                if validation_result == 'square occupied by an enemy piece':
+                    self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+        
+            # detecting normal moves
+            y_change = 1
+            x_change = 0 # not needed but will do it anyway
+
+            validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+            if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
+                self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+            else:
+                return # for not to jump over pieces
+
+            if not self.has_moved:
+                y_change = 2
+                validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+                if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
+                    self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+
+        if self.color == "black":
+                    # detecting captures
+                    directions = [(-1,1),(-1,-1)]
+                    for direction in directions:
+                        y_change = direction[0]
+                        x_change = direction[1]
+                        validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+                        if validation_result == 'square occupied by an enemy piece':
+                            self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+                
+                    # detecting normal moves
+                    y_change = -1
+                    x_change = 0 # not needed but will do it anyway
+        
+                    validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+                    if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
+                        self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+                    else:
+                        return # for not to jump over pieces
+        
+                    if not self.has_moved:
+                        y_change = -2
+                        validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
+                        if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
+                            self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+  
+    # will implement enpassant later
 
 class Knight(Piece):
     def __init__(self, y_pos, x_pos, color, belonging_board):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♞" if self.color == "white" else "♘"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
 
     def get_legal_moves(self):
         changes = [(2,1),(2,-1),(-2,1),(-2,-1),(1,2),(1,-2),(-1,2),(-1,-2)]
@@ -66,43 +146,112 @@ class Knight(Piece):
             if validation_result != "square occupied by a friendly piece" and validation_result != "square is out of bound":
                 self.legal_moves.append(square)
 
-
 class Bishop(Piece):
     def __init__(self, y_pos, x_pos, color, belonging_board):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♝" if self.color == "white" else "♗"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
 
+    def get_legal_moves(self):
+        self.legal_moves = []
+        directions = [(1,1),(1,-1),(-1,1),(-1,-1)]
+        for direction in directions:
+            y_change = direction[0]
+            x_change = direction[1]
+            square = [self.y_pos + y_change,self.x_pos+ x_change]
+            while True:
+                validation_result = self.validate_square(square=tuple(square))
+                if validation_result in ["square is out of bound","square occupied by a friendly piece"]:
+                    break
+
+                if validation_result == "square occupied by an enemy piece":
+                    self.legal_moves.append(tuple(square))
+                    break
+
+                self.legal_moves.append(tuple(square))
+                square[0] += y_change
+                square[1] += x_change
 
 class Rook(Piece):
     def __init__(self, y_pos, x_pos, color, belonging_board):
         super().__init__(y_pos, x_pos, color, belonging_board)
+        self.has_moved = False
         self.symbol = "♜" if self.color == "white" else "♖"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
+        self.has_moved = False
 
+    def get_legal_moves(self):
+            self.legal_moves = []
+            directions = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            for direction in directions:
+                y_change = direction[0]
+                x_change = direction[1]
+                square = [self.y_pos + y_change,self.x_pos+ x_change]
+                while True:
+                    validation_result = self.validate_square(square=tuple(square))
+                    if validation_result in ["square is out of bound","square occupied by a friendly piece"]:
+                        break
+    
+                    if validation_result == "square occupied by an enemy piece":
+                        self.legal_moves.append(tuple(square))
+                        break
+    
+                    self.legal_moves.append(tuple(square))
+                    square[0] += y_change
+                    square[1] += x_change
 
 class Queen(Piece):
     def __init__(self, y_pos, x_pos, color, belonging_board):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♛" if self.color == "white" else "♕"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
 
+    def get_legal_moves(self):
+            self.legal_moves = []
+            directions = [(1,1),(1,-1),(-1,1),(-1,-1),(1, 0),(-1, 0),(0, 1),(0, -1)]
+            for direction in directions:
+                y_change = direction[0]
+                x_change = direction[1]
+                square = [self.y_pos + y_change,self.x_pos+ x_change]
+                while True:
+                    validation_result = self.validate_square(square=tuple(square))
+                    if validation_result in ["square is out of bound","square occupied by a friendly piece"]:
+                        break
+    
+                    if validation_result == "square occupied by an enemy piece":
+                        self.legal_moves.append(tuple(square))
+                        break
+    
+                    self.legal_moves.append(tuple(square))
+                    square[0] += y_change
+                    square[1] += x_change
 
 class King(Piece):
     def __init__(self, y_pos, x_pos, color, belonging_board):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♚" if self.color == "white" else "♔"
-        self.belonging_board.board[self.y_pos][self.x_pos] = self.symbol
+        self.has_moved = False
 
+    def get_legal_moves(self):
+        self.legal_moves = []
+        square_changes = [(0,1),(0,-1),(1,0),(-1,0),(1,1),(1,-1),(-1,1),(-1,-1)]
 
-BACK_RANK = [Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook]
+        for square_change in square_changes:
+            y_change = square_change[0]
+            x_change = square_change[1]
+            validation_result = self.validate_square((self.y_pos+y_change,self.x_pos+x_change))
+
+            if validation_result in ['square is out of bound','square occupied by a friendly piece']:
+                continue
+
+            self.legal_moves.append((self.y_pos+y_change,self.x_pos+x_change))
+
 #==============================================================================================================================================================
-vanilla_pieces: TypeAlias = Pawn | Knight | Bishop | Rook | Queen | King
+
+pieces: TypeAlias = Pawn | Knight | Bishop | Rook | Queen | King
+piece_classes: TypeAlias = type[Pawn] | type[Knight] | type[Bishop] | type[Rook] | type[Queen] | type[King]
+BACK_RANK: list[piece_classes] = [Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook]
 class Game:
     def __init__(self):
-        self.board: list[list[str | None]] = [[None, None, None, None, None, None, None, None] for _ in range(8)]
-        self.white_army:list[vanilla_pieces] = []
-        self.black_army:list[vanilla_pieces] = []
+        self.board: list[list[pieces | None]] = [[None, None, None, None, None, None, None, None] for _ in range(8)]
+        self.turn = "white"
 
     def render_board(self):
         row_index = len(self.board)
@@ -112,12 +261,15 @@ class Game:
                 if square is None:
                     print(" * ",end="")
                 else:
-                    print(f" {square} ",end="")
+                    print(f" {square.symbol} ",end="")
             print() # to break at every row
             row_index -= 1 
 
         for column_index in " abcdefgh":
             print(f" {column_index} ",end="")
+
+    def clear_screen(self):
+        subprocess.run('cls' if os.name == 'nt' else 'clear')
 
     def translate_move(self,move):
         columns = "abcdefgh"
@@ -131,36 +283,227 @@ class Game:
         target_x = columns.index(target_square[0]) 
 
         return [(starting_y,starting_x),(target_y,target_x)]
-    
+
     def set_default_board(self):
-        rows = len(self.board)
-        cols = len(self.board[0])
+        self.board: list[list[pieces | None]] = [[None, None, None, None, None, None, None, None] for _ in range(8)]
+        for x,piece in enumerate(BACK_RANK):
+            self.board[0][x] = piece(y_pos=0, x_pos=x, color="white", belonging_board=self)
+            self.board[1][x] =Pawn(y_pos=1,x_pos=x,color="white",belonging_board=self)
 
-        # Reset grid and army lists before placing pieces
-        self.board = [[None for _ in range(cols)] for _ in range(rows)]
-        self.white_army = []
-        self.black_army = []
+            self.board[7][x] = piece(y_pos=7, x_pos=x, color="black", belonging_board=self)
+            self.board[6][x] =Pawn(y_pos=6,x_pos=x,color="black",belonging_board=self)
 
-        def spawn_piece(piece_cls, y: int, x: int, color: str):
-            piece = piece_cls(y, x, color, self)
-            if color == "white":
-                self.white_army.append(piece)
-            else:
-                self.black_army.append(piece)
 
-        # White starts at y=0 (back rank) and y=1 (pawns) so render_board() shows White at bottom
-        for x, piece_cls in enumerate(BACK_RANK):
-            spawn_piece(piece_cls, y=0, x=x, color="white")
-        for x in range(cols):
-            spawn_piece(Pawn, y=1, x=x, color="white")
+    def check_for_checkmate_and_stalemate(self):
+        # first we make a copy
+        persoudo_board = copy.deepcopy(self)
+        for row in persoudo_board.board:
+            for square in row:
+                if square is not None:
+                    square.belonging_board = persoudo_board
+        #second we find the two kings
+        for row in persoudo_board.board:
+            for square in row:
+                if isinstance(square,King):
+                    if square.color == "white":
+                        white_king_pos = (square.y_pos,square.x_pos)
+                    else:
+                        black_king_pos = (square.y_pos,square.x_pos)
+        #third we get all the legal moves
+        white_moves = {}
+        black_moves = {}
+        for row in persoudo_board.board:
+            for square in row:
+                if square is not None:
+                    square.get_legal_moves()
+                    if square.color == "white":
+                        white_moves[(square.y_pos,square.x_pos)] = square.legal_moves
+                    if square.color == "black":
+                        black_moves[(square.y_pos,square.x_pos)] = square.legal_moves
+        # fourth we check if either kings is in check
+        black_total_moves = [square for piece_moves in black_moves.values() for square in piece_moves]
+        white_total_moves = [square for piece_moves in white_moves.values() for square in piece_moves]
+           
+        if white_king_pos in black_total_moves:
+            for piece_pos,legal_moves in white_moves.items():
 
-        # Black starts at y=6 (pawns) and y=7 (back rank)
-        for x in range(cols):
-            spawn_piece(Pawn, y=6, x=x, color="black")
-        for x, piece_cls in enumerate(BACK_RANK):
-            spawn_piece(piece_cls, y=7, x=x, color="black")
+                for legal_move in legal_moves:
+                    black_total_moves = []
+                    moved_persoudo_board = copy.deepcopy(persoudo_board)
+
+                    for row in moved_persoudo_board.board:
+                        for square in row:
+                            if square is not None:
+                                square.belonging_board = moved_persoudo_board
+
+                    move(board=moved_persoudo_board.board,start=piece_pos,target=legal_move)
+                    # get all the moves of black per the move of the current white piece
+                    for row in moved_persoudo_board.board:
+                        for square in row:
+                            if isinstance(square,King) and square.color == "white":
+                                white_king_pos = (square.y_pos,square.x_pos) # we need to get the new white king position every time
+                        
+                            elif square is not None and square.color == "black":
+                                square.get_legal_moves()
+                                black_total_moves.extend(square.legal_moves)
+                    # check if whites king is still in check
+                    if white_king_pos not in black_total_moves:
+                        return "white king can be saved"
+                        
+            return "white king cannot be saved"
+
+        elif black_king_pos in white_total_moves:
+            for piece_pos,legal_moves in black_moves.items():
+
+                for legal_move in legal_moves:
+                    white_total_moves = []
+                    moved_persoudo_board = copy.deepcopy(persoudo_board)
+
+                    for row in moved_persoudo_board.board:
+                        for square in row:
+                            if square is not None:
+                                square.belonging_board = moved_persoudo_board
+ 
+                    move(board=moved_persoudo_board.board,start=piece_pos,target=legal_move)
+                    # get all the moves of white per the move of the current black piece
+                    for row in moved_persoudo_board.board:
+                        for square in row:
+                            if isinstance(square,King) and square.color == "black":
+                                black_king_pos = (square.y_pos,square.x_pos) # we need to get the new white king position every time
+                        
+                            elif square is not None and square.color == "white":
+                                square.get_legal_moves()
+                                white_total_moves.extend(square.legal_moves)
+                    # check if whites king is still in check
+                    if black_king_pos not in white_total_moves:
+                        return "black king can be saved"
+                        
+            return "black king cannot be saved"
+        #stalemate
+        else:
+            persoudo_board = copy.deepcopy(self)
+            for row in persoudo_board.board:
+                for square in row:
+                    if square is not None:
+                        square.belonging_board = persoudo_board
+            our_legal_moves = {}
+            for row in persoudo_board.board:
+                for square in row:
+                    if square is not None and square.color == self.turn:
+                        square.get_legal_moves()
+                        our_legal_moves[(square.y_pos,square.x_pos)] = square.legal_moves
+        
+            for piece_pos,legal_moves in our_legal_moves.items():
+                for legal_move in legal_moves:
+                    opponent_moves = []
+
+                    new_persoudo_board = copy.deepcopy(persoudo_board)
+                    for row in new_persoudo_board.board:
+                        for square in row:
+                            if square is not None:
+                                square.belonging_board = new_persoudo_board
+
+                    move(board=new_persoudo_board.board,start=piece_pos,target=legal_move)
+
+                    for row in new_persoudo_board.board:
+                        for square in row:
+                            if isinstance(square,King) and square.color == self.turn:
+                                our_king_position = (square.y_pos,square.x_pos)
+
+                            elif square is not None and square.color != self.turn:
+                                square.get_legal_moves()
+                                opponent_moves.extend(square.legal_moves)
+
+                    if our_king_position not in opponent_moves:
+                        return "no stalemate"
+
+            return "stalemate"
+      
+    def Main(self):
+        self.set_default_board()
+
+        while True:
+            self.clear_screen()
+            self.render_board()
+            print()
+
+            status = self.check_for_checkmate_and_stalemate()
+
+            if status == "white king cannot be saved":
+                print("Checkmate! Black wins.")
+                break
+            elif status == "black king cannot be saved":
+                print("Checkmate! White wins.")
+                break
+            elif status == "stalemate":
+                print("Draw!")
+                break
+            elif status == "white king can be saved":
+                print("White king is in check!")
+            elif status == "black king can be saved":
+                print("Black king is in check!")
+        
+
+            
+            #to make sure that the move is valid
+            while True:
+                raw_move = input(f"\n{self.turn.capitalize()}'s move: ").strip().lower()
+                try:
+                    if raw_move == "quit":
+                        break
+                    start, target = self.translate_move(raw_move)
+                    break
+                except (ValueError, IndexError) :
+                    self.clear_screen()
+                    self.render_board()
+                    print("invalid move!")
+
+            if raw_move == "quit":
+                print("Game ended.")
+                break
+        
+            piece = self.board[start[0]][start[1]]
+
+            if piece is None or piece.color != self.turn:
+                print("Invalid start square: no friendly piece there.")
+                sleep(1.0)
+                continue
+
+            piece.get_legal_moves()
+            if target not in piece.legal_moves:
+                print("Illegal move for that piece.")
+                sleep(1.0)
+                continue
+            #create a copy of the board to make sure the we dont put our own king in check
+            persudo_board = copy.deepcopy(self)
+            for row in persudo_board.board:
+                for square in row:
+                    if square is not None:
+                        square.belonging_board = persudo_board
+
+            move(board=persudo_board.board,start=start,target=target)
+
+            opponent_legal_moves = []
+            for row in persudo_board.board:
+                for square in row:
+                    if isinstance(square,King) and square.color == self.turn:
+                        our_king_pos = (square.y_pos,square.x_pos)
+                    
+                    elif square is not None and square.color != self.turn:
+                        square.get_legal_moves()
+                        opponent_legal_moves.extend(square.legal_moves)
+
+            if our_king_pos in opponent_legal_moves:
+                print("that move leaves your king in check!")
+                sleep(1.0)
+                continue
+            
+            move(board=self.board, start=start, target=target)
+            self.turn = "black" if self.turn == "white" else "white"
+
         
 #==============================================================================================================================================================
 #TODO
-# make the bishhop and rook classes
+# start on the mainloop
 game = Game()
+game.Main()
