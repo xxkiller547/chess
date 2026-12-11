@@ -10,13 +10,31 @@ def move(board: list, start: tuple, target: tuple):
     y1, x1 = start
     y2, x2 = target
 
+    target_is_empty = board[y2][x2] is None
     moving_piece = board[y1][x1]
+
+    for row in board:
+        for piece in row:
+            if isinstance(piece, Pawn):
+                piece.can_be_enpassanted = False
+
+
+    if isinstance(moving_piece, Pawn) and x1 != x2 and target_is_empty:
+        board[y1][x2] = None
+        
+    
     board[y2][x2] = moving_piece
     board[y1][x1] = None
 
     moving_piece.y_pos, moving_piece.x_pos = y2, x2
 
-    if isinstance(moving_piece, (Pawn, King, Rook)):
+    if isinstance(moving_piece,Pawn):
+        if not moving_piece.has_moved and abs(y2-y1) == 2:
+            moving_piece.has_moved ,moving_piece.can_be_enpassanted = True,True
+        elif not moving_piece.has_moved:
+            moving_piece.has_moved = True
+
+    if isinstance(moving_piece, ( King, Rook)):
         moving_piece.has_moved = True
 
     if isinstance(moving_piece, King) and abs(x2 - x1) == 2:
@@ -90,13 +108,15 @@ class Pawn(Piece):
     def __init__(self, y_pos:int, x_pos:int, color:str, belonging_board:Game):
         super().__init__(y_pos, x_pos, color, belonging_board)
         self.symbol = "♟" if self.color == "white" else "♙"
+        self.can_be_enpassanted = False
         self.has_moved = False
-        self.normal_moves = []
+
+        self.legal_moves = []
 
     def get_legal_moves(self):
         self.legal_moves = []
         if self.color == "white":
-            # detecting captures
+            # detecting captures and enpassant
             directions = [(1,1),(1,-1)]
             for direction in directions:
                 y_change = direction[0]
@@ -104,7 +124,15 @@ class Pawn(Piece):
                 validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
                 if validation_result == 'square occupied by an enemy piece':
                     self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
-        
+                elif (
+                validation_result == "Empty square"
+                and isinstance(self.belonging_board.board[self.y_pos][self.x_pos + x_change], Pawn)
+                and self.belonging_board.board[self.y_pos][self.x_pos + x_change].can_be_enpassanted
+                ):
+                    self.legal_moves.append((self.y_pos + y_change, self.x_pos + x_change))
+
+            
+
             # detecting normal moves
             y_change = 1
             x_change = 0 # not needed but will do it anyway
@@ -121,6 +149,7 @@ class Pawn(Piece):
                 if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
                     self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
 
+
         if self.color == "black":
                     # detecting captures
                     directions = [(-1,1),(-1,-1)]
@@ -130,6 +159,13 @@ class Pawn(Piece):
                         validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
                         if validation_result == 'square occupied by an enemy piece':
                             self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
+                        elif (
+                            validation_result == "Empty square"
+                            and isinstance(self.belonging_board.board[self.y_pos][self.x_pos + x_change], Pawn)
+                            and self.belonging_board.board[self.y_pos][self.x_pos + x_change].can_be_enpassanted
+                        ):
+                            self.legal_moves.append((self.y_pos + y_change, self.x_pos + x_change))
+
                 
                     # detecting normal moves
                     y_change = -1
@@ -146,7 +182,7 @@ class Pawn(Piece):
                         validation_result = self.validate_square((self.y_pos+y_change ,self.x_pos+x_change))
                         if validation_result not in ['square is out of bound', 'square occupied by a friendly piece', 'square occupied by an enemy piece']:
                             self.legal_moves.append((self.y_pos+y_change ,self.x_pos+x_change))
-  
+
     # will implement enpassant later
 
 class Knight(Piece):
@@ -265,7 +301,7 @@ class King(Piece):
             home_y = 0 if self.color == "white" else 7
             board = self.belonging_board.board
 
-            # Kingside: king (home_y, 4) -> (home_y, 6), rook (home_y, 7) -> (home_y, 5)
+            # Kingside: 
             kingside_rook = board[home_y][7]
             if (
                 isinstance(kingside_rook, Rook)
@@ -276,7 +312,7 @@ class King(Piece):
             ):
                 self.legal_moves.append((home_y, 6))
 
-            # Queenside: king (home_y, 4) -> (home_y, 2), rook (home_y, 0) -> (home_y, 3)
+            # Queenside:
             queenside_rook = board[home_y][0]
             if (
                 isinstance(queenside_rook, Rook)
